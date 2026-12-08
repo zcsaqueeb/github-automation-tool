@@ -1,0 +1,41 @@
+services:
+  bot:
+    build: .
+    container_name: github-automation-bot
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    env_file:
+      - .env
+    environment:
+      # Keep the animated banner off in containers — logs stay clean
+      # whether you're tailing `docker logs` or shipping them elsewhere.
+      CLI_ANIMATION: "false"
+    volumes:
+      # Persists the encrypted user database and log file across
+      # container restarts/rebuilds.
+      - bot-data:/app/data
+    healthcheck:
+      # The bot has no HTTP endpoint (long-polling only). It touches
+      # /app/data/heartbeat every 30 s; the check fails if that stops
+      # (hung process), and `restart: unless-stopped` + autoheal can react.
+      # (The old `pgrep` check never worked: procps is not in python:slim.)
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/app/data/heartbeat')<120 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  bot-data:
